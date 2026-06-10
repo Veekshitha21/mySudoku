@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Welcome - Sudoku Solver</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='welcome.css') }}">
+</head>
+
+<body>
+    <div class="welcome-container">
+   
+
+        <!-- Geometric Background Elements -->
+        <div class="geometric-background">
+            <div class="geometric-shapes"></div>
+            <div class="sphere sphere-1"></div>
+            <div class="sphere sphere-2"></div>
+            <div class="sphere sphere-3"></div>
+            <div class="sphere sphere-4"></div>
+        </div>
+
+        <!-- Main Content -->
+        <div class="main-content">
+            <h1 class="main-heading">SUDOKU SOLVER</h1>
+            <h2 class="sub-heading">AI-Powered Puzzle Solution</h2>
+            <p class="description">
+                Experience the power of advanced backtracking algorithms with Minimum Remaining Values (MRV) heuristic.
+                Solve any Sudoku puzzle instantly using our intelligent Constraint Satisfaction Problem (CSP) solver.
+            </p>
+            <a href="/game" class="cta-button">GET STARTED</a>
+        </div>
+    </div>
+</body>
+
+</html>

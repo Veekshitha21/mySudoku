@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sudoku Solver - Game</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+    <div class="app-container">
+        <!-- Header/Dashboard -->
+        <header class="app-header">
+            <div class="header-content">
+                <div class="logo-section">
+                    <h1>SUDOKU SOLVER</h1>
+                    <p class="subtitle">AI-Powered Backtracking Algorithm</p>
+                </div>
+                <nav class="header-nav">
+                    <a href="/" class="nav-link">Home</a>
+                    <button id="clearBtn" class="nav-btn">Clear</button>
+                </nav>
+            </div>
+        </header>
+
+        <div class="main-wrapper">
+            <!-- Sidebar with Statistics -->
+            <aside class="sidebar">
+                <div class="sidebar-section">
+                    <h3>📊 Statistics</h3>
+                    <div id="statsList" class="stats-list">
+                        <div class="stat-item">
+                            <span class="stat-label">Puzzles Solved:</span>
+                            <span class="stat-value" id="totalSolved">0</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Average Time:</span>
+                            <span class="stat-value" id="avgTime">0.00s</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Fastest Solve:</span>
+                            <span class="stat-value" id="fastestTime">-</span>
+                        </div>
+                        <div class="stat-item">
+                            <span class="stat-label">Last Solve Time:</span>
+                            <span class="stat-value" id="lastTime">-</span>
+                        </div>
+                    </div>
+                    <button id="clearHistoryBtn" class="clear-history-btn">Clear Statistics</button>
+                </div>
+            </aside>
+
+            <!-- Main Game Area -->
+            <main class="game-area">
+                <div class="game-header">
+                    <h2>Enter Your Sudoku Puzzle</h2>
+                    <p>Fill in the numbers you know, then click Solve!</p>
+                </div>
+
+                <!-- Upload Section - Redesigned -->
+                <div class="upload-card">
+                    <div class="upload-header">
+                        <span class="upload-icon">📷</span>
+                        <h3>Upload Sudoku Image</h3>
+                    </div>
+                    <p class="upload-description">Take a photo or upload an image of your Sudoku puzzle</p>
+                    <div class="upload-area" id="uploadArea">
+                        <input type="file" id="imageInput" accept="image/*" hidden>
+                        <div class="upload-content">
+                            <span class="upload-icon-large">📤</span>
+                            <p>Click to browse or drag & drop</p>
+                            <span class="upload-hint">Supports JPG, PNG, GIF</span>
+                        </div>
+                    </div>
+                    <div class="upload-options">
+                        <label class="checkbox-label">
+                            <input type="checkbox" id="autoSolveCheckbox">
+                            <span>Auto-solve after extraction</span>
+                        </label>
+                        <button id="uploadBtn" class="btn btn-upload">Extract from Image</button>
+                    </div>
+                </div>
+
+                <!-- Sudoku Grid -->
+                <div class="sudoku-wrapper">
+                    <div id="sudokuGrid" class="sudoku-grid"></div>
+                </div>
+
+                <!-- Action Buttons -->
+                <div class="action-buttons">
+                    <button id="solveBtn" class="btn btn-solve">
+                        <span>⚡</span>
+                        <span>Solve Sudoku</span>
+                    </button>
+                </div>
+
+                <!-- Message Display -->
+                <div id="message" class="message"></div>
+            </main>
+        </div>
+    </div>
+
+    <script>
+        // Initialize 9x9 grid
+        let isSolved = false;
+        let currentPuzzle = null;
+
+        // Load and display statistics
+        function loadStatistics() {
+            const stats = JSON.parse(localStorage.getItem('sudokuStats') || '{"times": [], "total": 0}');
+            const times = stats.times || [];
+
+            // Update total solved
+            document.getElementById('totalSolved').textContent = stats.total || 0;
+
+            // Calculate average time
+            if (times.length > 0) {
+                const avg = times.reduce((a, b) => a + b, 0) / times.length;
+                document.getElementById('avgTime').textContent = avg.toFixed(2) + 's';
+            } else {
+                document.getElementById('avgTime').textContent = '0.00s';
+            }
+
+            // Fastest time
+            if (times.length > 0) {
+                const fastest = Math.min(...times);
+                document.getElementById('fastestTime').textContent = fastest.toFixed(2) + 's';
+            } else {
+                document.getElementById('fastestTime').textContent = '-';
+            }
+
+            // Last solve time
+            if (times.length > 0) {
+                const last = times[times.length - 1];
+                document.getElementById('lastTime').textContent = last.toFixed(2) + 's';
+            } else {
+                document.getElementById('lastTime').textContent = '-';
+            }
+        }
+
+        // Save solve time
+        function saveSolveTime(timeInSeconds) {
+            const stats = JSON.parse(localStorage.getItem('sudokuStats') || '{"times": [], "total": 0}');
+            stats.times.push(timeInSeconds);
+            stats.total = (stats.total || 0) + 1;
+            // Keep only last 50 times
+            if (stats.times.length > 50) {
+                stats.times.shift();
+            }
+            localStorage.setItem('sudokuStats', JSON.stringify(stats));
+            loadStatistics();
+        }
+
+        // Clear statistics
+        document.getElementById('clearHistoryBtn').addEventListener('click', function () {
+            if (confirm('Clear all statistics?')) {
+                localStorage.removeItem('sudokuStats');
+                loadStatistics();
+            }
+        });
+
+        // File upload area styling
+        const uploadArea = document.getElementById('uploadArea');
+        const fileInput = document.getElementById('imageInput');
+
+        uploadArea.addEventListener('click', () => fileInput.click());
+        uploadArea.addEventListener('dragover', (e) => {
+            e.preventDefault();
+            uploadArea.classList.add('drag-over');
+        });
+        uploadArea.addEventListener('dragleave', () => {
+            uploadArea.classList.remove('drag-over');
+        });
+        uploadArea.addEventListener('drop', (e) => {
+            e.preventDefault();
+            uploadArea.classList.remove('drag-over');
+            if (e.dataTransfer.files.length > 0) {
+                fileInput.files = e.dataTransfer.files;
+                uploadArea.querySelector('.upload-content p').textContent = `Selected: ${e.dataTransfer.files[0].name}`;
+            }
+        });
+
+        fileInput.addEventListener('change', function (e) {
+            if (e.target.files.length > 0) {
+                uploadArea.querySelector('.upload-content p').textContent = `Selected: ${e.target.files[0].name}`;
+            }
+        });
+
+        // Create the Sudoku grid
+        function createGrid() {
+            const gridElement = document.getElementById('sudokuGrid');
+            gridElement.innerHTML = '';
+
+            for (let i = 0; i < 9; i++) {
+                for (let j = 0; j < 9; j++) {
+                    const cell = document.createElement('input');
+                    cell.type = 'text';
+                    cell.className = 'cell';
+                    cell.maxLength = 1;
+                    cell.dataset.row = i;
+                    cell.dataset.col = j;
+
+                    // Add border styling for 3x3 subgrids
+                    if (i % 3 === 2 && i < 8) cell.style.borderBottom = '3px solid #333';
+                    if (j % 3 === 2 && j < 8) cell.style.borderRight = '3px solid #333';
+
+                    // Only allow digits 1-9
+                    cell.addEventListener('input', function (e) {
+                        const value = e.target.value;
+                        if (value && (!/^[1-9]$/.test(value))) {
+                            e.target.value = '';
+                        }
+                        isSolved = false;
+                    });
+
+                    gridElement.appendChild(cell);
+                }
+            }
+        }
+
+        // Get grid values from DOM
+        function getGridFromDOM() {
+            const cells = document.querySelectorAll('.cell');
+            const currentGrid = Array(9).fill(null).map(() => Array(9).fill(0));
+
+            cells.forEach(cell => {
+                const row = parseInt(cell.dataset.row);
+                const col = parseInt(cell.dataset.col);
+                const value = cell.value.trim();
+                currentGrid[row][col] = value ? parseInt(value) : 0;
+            });
+
+            return currentGrid;
+        }
+
+        // Display grid in DOM
+        function displayGrid(gridData) {
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach(cell => {
+                const row = parseInt(cell.dataset.row);
+                const col = parseInt(cell.dataset.col);
+                const value = gridData[row][col];
+                cell.value = value !== 0 ? value : '';
+
+                // Highlight solved cells
+                if (value !== 0) {
+                    cell.classList.add('solved');
+                } else {
+                    cell.classList.remove('solved');
+                }
+            });
+        }
+
+        // Clear grid
+        document.getElementById('clearBtn').addEventListener('click', function () {
+            const cells = document.querySelectorAll('.cell');
+            cells.forEach(cell => {
+                cell.value = '';
+                cell.classList.remove('solved');
+            });
+            isSolved = false;
+            currentPuzzle = null;
+            showMessage('', '');
+            uploadArea.querySelector('.upload-content p').textContent = 'Click to browse or drag & drop';
+        });
+
+        // Solve Sudoku
+        document.getElementById('solveBtn').addEventListener('click', async function () {
+            const gridData = getGridFromDOM();
+            currentPuzzle = gridData.map(row => [...row]);
+
+            showMessage('Solving...', 'info');
+            this.disabled = true;
+
+            // Track solve time
+            const startTime = performance.now();
+
+            try {
+                const response = await fetch('/solve', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
+                    body: JSON.stringify({ grid: gridData })
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    const endTime = performance.now();
+                    const solveTime = (endTime - startTime) / 1000; // Convert to seconds
+
+                    displayGrid(data.grid);
+                    isSolved = true;
+                    showMessage(`Sudoku solved successfully! 🎉 (${solveTime.toFixed(2)}s)`, 'success');
+                    // Save solve time
+                    saveSolveTime(solveTime);
+                } else {
+                    showMessage(data.error || 'No solution exists', 'error');
+                }
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            } finally {
+                this.disabled = false;
+            }
+        });
+
+        // Upload and extract from image
+        document.getElementById('uploadBtn').addEventListener('click', async function () {
+            const file = fileInput.files[0];
+            const autoSolve = document.getElementById('autoSolveCheckbox').checked;
+
+            if (!file) {
+                showMessage('Please select an image file', 'error');
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append('file', file);
+            formData.append('auto_solve', autoSolve);
+
+            showMessage('Extracting Sudoku from image...', 'info');
+            this.disabled = true;
+
+            try {
+                const response = await fetch('/upload', {
+                    method: 'POST',
+                    body: formData
+                });
+
+                const data = await response.json();
+
+                if (data.success) {
+                    currentPuzzle = data.grid.map(row => [...row]);
+                    displayGrid(data.grid);
+
+                    if (autoSolve && data.solved) {
+                        displayGrid(data.solved);
+                        isSolved = true;
+                        showMessage(data.message || 'Sudoku extracted and solved! 🎉', 'success');
+                        // Note: Solve time for auto-solve is not tracked as it's server-side
+                    } else {
+                        showMessage(data.message || `Extracted ${data.extracted_count || 0} numbers from image.`, 'success');
+                    }
+                } else {
+                    showMessage(data.error || 'Could not extract Sudoku from image', 'error');
+                }
+            } catch (error) {
+                showMessage('Error: ' + error.message, 'error');
+            } finally {
+                this.disabled = false;
+            }
+        });
+
+        // Show message
+        function showMessage(text, type) {
+            const messageEl = document.getElementById('message');
+            messageEl.textContent = text;
+            messageEl.className = 'message ' + (type || '');
+            if (!text) messageEl.className = 'message';
+        }
+
+        // Initialize
+        createGrid();
+        loadStatistics();
+    </script>
+</body>
+
+</html>
